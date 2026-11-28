@@ -33,7 +33,7 @@ Brain::Brain() : rclcpp::Node("brain_node")
     player_id_desc.type = rcl_interfaces::msg::ParameterType::PARAMETER_INTEGER;
     player_id_desc.integer_range.resize(1);
     player_id_desc.integer_range[0].from_value = 1;
-    player_id_desc.integer_range[0].to_value = HL_MAX_NUM_PLAYERS;
+    player_id_desc.integer_range[0].to_value = MAX_NUM_PLAYERS;
     player_id_desc.integer_range[0].step = 1;
     declare_parameter<int>("game.player_id", 29);
     declare_parameter<string>("game.field_type", "");
@@ -174,7 +174,7 @@ void Brain::init()
 
     
     auto now = get_clock()->now();
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         data->tmStatus[i].isAlive = false;
         data->tmStatus[i].timeLastCom = now;
     }
@@ -192,7 +192,8 @@ void Brain::init()
     lowStateSubscription = create_subscription<booster_interface::msg::LowState>("/low_state" + topic_suffix, SUB_STATE_QUEUE_SIZE, bind(&Brain::lowStateCallback, this, _1));
     headPoseSubscription = create_subscription<geometry_msgs::msg::Pose>("/head_pose" + topic_suffix, SUB_STATE_QUEUE_SIZE, bind(&Brain::headPoseCallback, this, _1));
     recoveryStateSubscription = create_subscription<booster_interface::msg::RawBytesMsg>("fall_down_recovery_state" + topic_suffix, SUB_STATE_QUEUE_SIZE, bind(&Brain::recoveryStateCallback, this, _1));
-
+    gameControlSubscription = create_subscription<game_controller_interface::msg::GameControlData>("/booster_soccer/game_controller" + topic_suffix, SUB_STATE_QUEUE_SIZE, bind(&Brain::gameControlCallback, this, _1));
+    
     imageCameraInfoSubscription = create_subscription<sensor_msgs::msg::CameraInfo>(
         config->get_image_camera_info_topic(), SUB_STATE_QUEUE_SIZE, bind(&Brain::imageCameraInfoCallback, this, _1));
 
@@ -239,7 +240,7 @@ void Brain::init()
             this->communication->initCommunication();
             // Reset teammates communication status
             auto now = get_clock()->now();
-            for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+            for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
                 this->data->tmStatus[i].isAlive = false;
                 this->data->tmStatus[i].timeLastCom = now;
             }
@@ -402,7 +403,7 @@ void Brain::handleCooperation() {
     
     // Determine the number of alive teammates on the field based on referee data and log it
     int gcAliveCount = 0; 
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++)
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++)
     {
         if (data->penalty[i] == PENALTY_NONE) {
             gcAliveCount++;
@@ -796,7 +797,7 @@ void Brain::updateCostToKick() {
 
     // cost of bumping into teammates
     int selfIdx = config->get_player_id() - 1;
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         if (i == selfIdx) continue; // Skip self
 
         auto status = data->tmStatus[i]; // Teammate status
@@ -1117,12 +1118,12 @@ void Brain::gameControlCallback(const game_controller_interface::msg::GameContro
     int playerId = config->get_player_id();
     string gameState = gameStateMap[static_cast<int>(msg.state)];
     tree->setEntry<string>("gc_game_state", gameState);
-    bool isKickOffSide = (msg.kick_off_team == teamId); // Whether our team is the kickoff side
+    bool isKickOffSide = (msg.kicking_team == teamId); // Whether our team is the kickoff side
     tree->setEntry<bool>("gc_is_kickoff_side", isKickOffSide);
 
     // Handle secondary game state
     string gameSubStateType;
-    switch (static_cast<int>(msg.secondary_state)) {
+    switch (static_cast<int>(msg.set_play)) {
         case 0:
             gameSubStateType = "NONE";
             data->realGameSubState = "NONE";
@@ -1170,10 +1171,10 @@ void Brain::gameControlCallback(const game_controller_interface::msg::GameContro
             break;
     }
     vector<string> gameSubStateMap = {"STOP", "GET_READY", "SET"};                               // STOP: Stop; -> GET_READY: Move to offensive or defensive position; -> SET: Stand still
-    string gameSubState = gameSubStateMap[static_cast<int>(msg.secondary_state_info[1])];
+    string gameSubState = "SET"; // TODO: Enlever substate du behavior tree?? Défini par défaut à cause que behavior tree a besoin d'un substate
     tree->setEntry<string>("gc_game_sub_state_type", gameSubStateType);
     tree->setEntry<string>("gc_game_sub_state", gameSubState);
-    bool isSubStateKickOffSide = (static_cast<int>(msg.secondary_state_info[0]) == teamId); // In the secondary state, whether our team is the kickoff side. For example, if the current secondary state is a free kick, whether our team is taking the free kick
+    bool isSubStateKickOffSide = (msg.kicking_team == teamId); // For example, if the current secondary state is a free kick, whether our team is taking the free kick
     tree->setEntry<bool>("gc_is_sub_state_kickoff_side", isSubStateKickOffSide);
 
     // cout << "game state: " << gameState << " game sub state type: " << gameSubStateType << endl;
@@ -1195,35 +1196,35 @@ void Brain::gameControlCallback(const game_controller_interface::msg::GameContro
 
     int liveCount = 0;
     int oppoLiveCount = 0;
-    // Handle penalty state. penalty[playerId - 1] represents whether our player is in a penalty state. Handling penalty state means the player cannot move.
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
-        data->penalty[i] = static_cast<int>(myTeamInfo.players[i].penalty);
+    // // Handle penalty state. penalty[playerId - 1] represents whether our player is in a penalty state. Handling penalty state means the player cannot move.
+    // for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    //     data->penalty[i] = static_cast<int>(myTeamInfo.players[i].penalty);
         
-        if (static_cast<int>(myTeamInfo.players[i].red_card_count) > 0) {
-            data->penalty[i] = PENALTY_SUBSTITUTE;
-        }
+    //     if (static_cast<int>(myTeamInfo.players[i].red_card_count) > 0) {
+    //         data->penalty[i] = PENALTY_SUBSTITUTE;
+    //     }
 
-        if (data->penalty[i] == PENALTY_NONE) liveCount++;
-        data->oppoPenalty[i] = static_cast<int>(oppoTeamInfo.players[i].penalty);
+    //     if (data->penalty[i] == PENALTY_NONE) liveCount++;
+    //     data->oppoPenalty[i] = static_cast<int>(oppoTeamInfo.players[i].penalty);
 
-        if (static_cast<int>(oppoTeamInfo.players[i].red_card_count) > 0) {
-            data->oppoPenalty[i] = PENALTY_SUBSTITUTE;
-        }
+    //     if (static_cast<int>(oppoTeamInfo.players[i].red_card_count) > 0) {
+    //         data->oppoPenalty[i] = PENALTY_SUBSTITUTE;
+    //     }
 
-        if (data->oppoPenalty[i] == PENALTY_NONE) oppoLiveCount++;
-    }
-    data->liveCount = liveCount;
-    data->oppoLiveCount = oppoLiveCount;
+    //     if (data->oppoPenalty[i] == PENALTY_NONE) oppoLiveCount++;
+    // }
+    // data->liveCount = liveCount;
+    // data->oppoLiveCount = oppoLiveCount;
 
-    bool lastIsUnderPenalty = tree->getEntry<bool>("gc_is_under_penalty");
-    bool isUnderPenalty = (data->penalty[playerId - 1] != PENALTY_NONE); // Whether the current robot is under penalty
-    tree->setEntry<bool>("gc_is_under_penalty", isUnderPenalty);
-    if (isUnderPenalty && !lastIsUnderPenalty) tree->setEntry<bool>("odom_calibrated", false); // If penalized, need to re-enter the field, thus need to re-localize
+    // bool lastIsUnderPenalty = tree->getEntry<bool>("gc_is_under_penalty");
+    // bool isUnderPenalty = (data->penalty[playerId - 1] != PENALTY_NONE); // Whether the current robot is under penalty
+    // tree->setEntry<bool>("gc_is_under_penalty", isUnderPenalty);
+    // if (isUnderPenalty && !lastIsUnderPenalty) tree->setEntry<bool>("odom_calibrated", false); // If penalized, need to re-enter the field, thus need to re-localize
 
-    // FOR FUN Handle goal celebration waving logic
-    data->score = static_cast<int>(myTeamInfo.score);
-    data->oppoScore = static_cast<int>(oppoTeamInfo.score);
-    data->secsRemaining = static_cast<int>(msg.secs_remaining);
+    // // FOR FUN Handle goal celebration waving logic
+    // data->score = static_cast<int>(myTeamInfo.score);
+    // data->oppoScore = static_cast<int>(oppoTeamInfo.score);
+    // data->secsRemaining = static_cast<int>(msg.secs_remaining);
 }
 
 void Brain::detectionsCallback(const vision_interface::msg::Detections &msg)
@@ -2323,7 +2324,7 @@ string Brain::getComLogString() {
     int aliveCnt = 0;
     int selfIdx = config->get_player_id() - 1;
     vector<int> onFieldIdxs = {};
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         if (i == selfIdx) continue;
 
         if (data->penalty[i] == PENALTY_NONE) {
@@ -2631,7 +2632,7 @@ void Brain::publishTeammatesPoses()
     auto msg = std_msgs::msg::Float64MultiArray();
     
     // Data format: every 3 numbers represent a group (x, y, theta)
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         if (data->tmStatus[i].isAlive && i != (config->get_player_id() - 1)) {
             msg.data.push_back(data->tmStatus[i].robotPoseToField.x);
             msg.data.push_back(data->tmStatus[i].robotPoseToField.y);

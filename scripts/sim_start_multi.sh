@@ -8,11 +8,17 @@ echo "[STOP EXISTING NODES (IF ANY), TO AVOID CONFLICT]"
 
 source /opt/ros/humble/setup.bash
 source ./install/setup.bash
-export FASTRTPS_DEFAULT_PROFILES_FILE=/opt/booster/BoosterRos2/fastdds_profile_udp_only.xml
+export FASTRTPS_DEFAULT_PROFILES_FILE=./configs/fastdds.xml
+
+RUN_TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+RUN_LOG_DIR="./runtime_log/${RUN_TIMESTAMP}"
+mkdir -p "$RUN_LOG_DIR"
+
+echo "[RUNTIME LOG DIR: $RUN_LOG_DIR]"
 
 echo "[START ROBOCUP NODES]"
 echo "[START GAME_CONTROLLER]"
-nohup ros2 launch game_controller launch.py sim:=true > game_controller.log 2>&1 &
+nohup ros2 launch game_controller launch.py sim:=true > "$RUN_LOG_DIR/game_controller.log" 2>&1 &
 
 # define robot configurations: name, team_id, player_id, role
 declare -a ROBOTS=(
@@ -37,7 +43,7 @@ for robot_config in "${ROBOTS[@]}"; do
         input_topic:="/camera/${robot_name}_rgbd_camera/detections" \
         detections_topic:="/booster_soccer/detection/$robot_name" \
         line_segments_topic:="/booster_soccer/line_segments/$robot_name" \
-        > "${robot_name}_vision.log" 2>&1 &
+        > "$RUN_LOG_DIR/${robot_name}_vision.log" 2>&1 &
     
     # start brain
     nohup ros2 launch brain launch.py \
@@ -47,7 +53,7 @@ for robot_config in "${ROBOTS[@]}"; do
         role:=$role \
         robot_name:=$robot_name \
         disable_com:=false \
-        "$@" > "${robot_name}_brain.log" 2>&1 &
+        "$@" > "$RUN_LOG_DIR/${robot_name}_brain.log" 2>&1 &
 done
 
 echo "[DONE]"

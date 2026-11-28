@@ -64,7 +64,7 @@ void GameControllerNode::init()
     }
 
     RCLCPP_INFO(get_logger(), "Listening for UDP broadcast on 0.0.0.0:%d", _port);
-    RCLCPP_INFO(get_logger(), "Expected HlRoboCupGameControlData size: %ld", sizeof(HlRoboCupGameControlData));
+    RCLCPP_INFO(get_logger(), "Expected RoboCupGameControlData size: %ld", sizeof(RoboCupGameControlData));
 
     _thread = thread(&GameControllerNode::spin, this);
 }
@@ -74,7 +74,7 @@ void GameControllerNode::spin()
     sockaddr_in remote_addr;
     socklen_t remote_addr_len = sizeof(remote_addr);
 
-    HlRoboCupGameControlData data;
+    RoboCupGameControlData data;
     game_controller_interface::msg::GameControlData msg;
 
     while (rclcpp::ok())
@@ -94,7 +94,7 @@ void GameControllerNode::spin()
             continue;
         }
 
-        if (data.version != HL_GAMECONTROLLER_STRUCT_VERSION)
+        if (data.version != GAMECONTROLLER_STRUCT_VERSION)
         {
             RCLCPP_INFO(get_logger(), "packet from %s invalid version: %d", remote_ip.c_str(), data.version);
             continue;
@@ -131,7 +131,7 @@ bool GameControllerNode::check_ip_white_list(string ip)
     return false;
 }
 
-void GameControllerNode::handle_packet(HlRoboCupGameControlData &data, game_controller_interface::msg::GameControlData &msg)
+void GameControllerNode::handle_packet(RoboCupGameControlData &data, game_controller_interface::msg::GameControlData &msg)
 {
 
     // header is fixed length 4
@@ -142,18 +142,14 @@ void GameControllerNode::handle_packet(HlRoboCupGameControlData &data, game_cont
     msg.version = data.version;
     msg.packet_number = data.packetNumber;
     msg.players_per_team = data.playersPerTeam;
-    msg.game_type = data.gameType;
+    msg.competition_phase = data.competitionPhase;
+    msg.competition_type = data.competitionType;
+    msg.game_phase = data.gamePhase;
     msg.state = data.state;
+    msg.set_play = data.setPlay;
     msg.first_half = data.firstHalf;
-    msg.kick_off_team = data.kickOffTeam;
-    msg.secondary_state = data.secondaryState;
-    // secondary_state_info is fixed length 4
-    for (int i = 0; i < 4; i++)
-    {
-        msg.secondary_state_info[i] = data.secondaryStateInfo[i];
-    }
-    msg.drop_in_team = data.dropInTeam;
-    msg.drop_in_time = data.dropInTime;
+    msg.kicking_team = data.kickingTeam;
+    
     msg.secs_remaining = data.secsRemaining;
     msg.secondary_time = data.secondaryTime;
 
@@ -162,27 +158,15 @@ void GameControllerNode::handle_packet(HlRoboCupGameControlData &data, game_cont
     {
         msg.teams[i].team_number = data.teams[i].teamNumber;
         msg.teams[i].field_player_colour = data.teams[i].fieldPlayerColour;
+        msg.teams[i].goalkeeper_colour = data.teams[i].goalkeeperColour;
+        msg.teams[i].goalkeeper = data.teams[i].goalkeeper;
         msg.teams[i].score = data.teams[i].score;
         msg.teams[i].penalty_shot = data.teams[i].penaltyShot;
         msg.teams[i].single_shots = data.teams[i].singleShots;
-        msg.teams[i].coach_sequence = data.teams[i].coachSequence;
+        
 
-        int coach_message_len = sizeof(data.teams[i].coachMessage) / sizeof(data.teams[i].coachMessage[0]);
-        msg.teams[i].coach_message.clear(); // because msg is reused, remember to clear it
-        for (int j = 0; j < coach_message_len; j++)
-        {
-            msg.teams[i].coach_message.push_back(data.teams[i].coachMessage[j]);
-        }
+        msg.teams[i].message_budget = data.teams[i].messageBudget;
 
-        // msg.teams[i].cocah
-        msg.teams[i].coach.penalty = data.teams[i].coach.penalty;
-        msg.teams[i].coach.secs_till_unpenalised = data.teams[i].coach.secsTillUnpenalised;
-        msg.teams[i].coach.number_of_warnings = data.teams[i].coach.numberOfWarnings;
-        msg.teams[i].coach.yellow_card_count = data.teams[i].coach.yellowCardCount;
-        msg.teams[i].coach.red_card_count = data.teams[i].coach.redCardCount;
-        msg.teams[i].coach.goal_keeper = data.teams[i].coach.goalKeeper;
-
-        // msg.teams[i].coach_message is defined as a variable-length array, note the difference from fixed-length arrays
         int players_len = sizeof(data.teams[i].players) / sizeof(data.teams[i].players[0]);
         msg.teams[i].players.clear(); // because msg is reused, remember to clear it
         for (int j = 0; j < players_len; j++)
@@ -190,10 +174,6 @@ void GameControllerNode::handle_packet(HlRoboCupGameControlData &data, game_cont
             game_controller_interface::msg::RobotInfo rf;
             rf.penalty = data.teams[i].players[j].penalty;
             rf.secs_till_unpenalised = data.teams[i].players[j].secsTillUnpenalised;
-            rf.number_of_warnings = data.teams[i].players[j].numberOfWarnings;
-            rf.yellow_card_count = data.teams[i].players[j].yellowCardCount;
-            rf.red_card_count = data.teams[i].players[j].redCardCount;
-            rf.goal_keeper = data.teams[i].players[j].goalKeeper;
             msg.teams[i].players.push_back(rf);
         }
     }

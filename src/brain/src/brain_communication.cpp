@@ -237,10 +237,13 @@ void BrainCommunication::clearupDiscoveryReceiver()
 void BrainCommunication::unicastToGameController() {
     while (_unicast_gamecontrol_flag.load(std::memory_order_relaxed))
     {
-        gc_return_data.team = brain->config->get_team_id();
-        gc_return_data.player = brain->config->get_player_id(); // return data id is 1,2,3,4
-        gc_return_data.message = GAMECONTROLLER_RETURN_MSG_ALIVE;
-
+        gc_return_data.teamNum = brain->config->get_team_id();
+        gc_return_data.playerNum = brain->config->get_player_id(); // return data id is 1,2,3,4
+        
+        // On suppose que s'il n'est pas "IS_READY", c'est qu'il est tombé ou en train de se relever.
+        gc_return_data.fallen = (brain->data->recoveryState == RobotRecoveryState::IS_READY) ? 0 : 1;
+        
+        //TODO: ajouter informations sur balle et pose (selon RoboCupGameControlReturnData)
         int ret = sendto(_gc_send_socket, &gc_return_data, sizeof(gc_return_data), 0, (sockaddr *)&_gcsaddr, sizeof(_gcsaddr));
         if (ret < 0)
         {
@@ -522,7 +525,7 @@ void BrainCommunication::spinCommunicationReceiver() {
 
         auto tmIdx = msg.playerId - 1;
 
-        if (tmIdx < 0 || tmIdx >= HL_MAX_NUM_PLAYERS) { // HL_MAX_NUM_PLAYERS is the maximum number of players
+        if (tmIdx < 0 || tmIdx >= MAX_NUM_PLAYERS) { // MAX_NUM_PLAYERS is the maximum number of players
             cout << YELLOW_CODE << format("Received message with invalid playerId: %d", msg.playerId) << RESET_CODE << endl;
             continue;
         }

@@ -24,7 +24,7 @@ public:
 private:
     bool check_ip_white_list(string ip);
 
-    void handle_packet(HlRoboCupGameControlData &data, game_controller_interface::msg::GameControlData &msg);
+    void handle_packet(RoboCupGameControlData &data, game_controller_interface::msg::GameControlData &msg);
 
     int _port;
     bool _enable_ip_white_list;

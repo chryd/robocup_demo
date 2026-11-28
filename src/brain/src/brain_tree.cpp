@@ -573,7 +573,7 @@ NodeStatus Assist::tick() {
     bool isSecondary = false; 
     bool has2Assists = false;
     int selfIdx = brain->config->get_player_id() - 1;
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         if (i == selfIdx) continue; 
 
         auto tmStatus = brain->data->tmStatus[i];
