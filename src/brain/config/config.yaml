@@ -90,10 +90,4 @@ brain_node:
         # depth_image_topic: "/camera/robot0_rgbd_camera/depth/image_raw" # simulated
         # depth_camera_info_topic: "/camera/robot0_rgbd_camera/depth/camera_info" # simulated
     
-
-    # TODO : check the possibility to define @IP in a more general configuration file. 
-    
-    # 127.0.0.1 : Using GameController with simulation
-    # eg. 192.168.10.101 : Ethernet connexion to robot -> @IP of the Ethernet card from which device the GameController is launched
-    # eg. 192.168.0.101 : Wifi connexion to robot -> @IP of the Wifi card from which device the GameController is launched
-    game_control_ip: "127.0.0.1" # IP needs to be set depnding on the environment 
+    game_control_ip: "10.0.0.106"

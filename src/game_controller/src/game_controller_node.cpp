@@ -142,7 +142,6 @@ void GameControllerNode::handle_packet(RoboCupGameControlData &data, game_contro
     msg.version = data.version;
     msg.packet_number = data.packetNumber;
     msg.players_per_team = data.playersPerTeam;
-    msg.competition_phase = data.competitionPhase;
     msg.competition_type = data.competitionType;
     msg.game_phase = data.gamePhase;
     msg.state = data.state;

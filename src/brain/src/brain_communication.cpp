@@ -530,7 +530,7 @@ void BrainCommunication::spinCommunicationReceiver() {
             continue;
         }
 
-        if (brain->data->penalty[tmIdx] == SUBSTITUTE) { // Ignore substitute players' information
+        if (brain->data->penalty[tmIdx] == PENALTY_SUBSTITUTE) { // Ignore substitute players' information
             cout << YELLOW_CODE << format("Communication playerId %d is substitute", msg.playerId) << RESET_CODE << endl;
             continue;
         }

@@ -412,7 +412,7 @@ void Brain::handleCooperation() {
     log_(format("gcAliveCnt: %d", gcAliveCount));
 
     // Process teammate information. If no information is received from a teammate for a long time, or the teammate is in a penalty state according to the referee, the teammate is considered offline. Then get the indices of all online teammates.
-    for (int i = 0; i < HL_MAX_NUM_PLAYERS; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         if (i == selfIdx) continue; // Skip self
 
         if (
